@@ -21,7 +21,7 @@ h2{font-size:26px;margin:52px 0 6px}
 .seal button{width:52px;height:52px;padding:0;border-radius:11px;border:2px solid var(--line);font-size:9px;transition:transform .25s,background .25s}
 .seal button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--ink);font-weight:700;transform:translateY(-7px);box-shadow:0 9px 0 #046b55}
 .seal button:nth-child(odd)[aria-pressed=true]{background:var(--violet);border-color:var(--violet);color:#fff;box-shadow:0 9px 0 #3c1580}
-.state{font-weight:700;color:var(--amber)}.full .state{color:var(--teal)}
+.go{margin-top:14px;width:100%;border-color:var(--teal)}.go:disabled{border-color:var(--line);color:var(--mute);cursor:default}.state{font-weight:700;color:var(--amber)}.full .state{color:var(--teal)}
 .bay{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1px;background:var(--line);margin-top:18px;border:1px solid var(--line)}
 .bay div{background:var(--panel);padding:16px}.bay b{font:800 17px Syne,sans-serif;display:block}.bay i{display:block;width:100%;height:5px;margin-bottom:12px}
 </style></head><body>
@@ -29,7 +29,7 @@ h2{font-size:26px;margin:52px 0 6px}
 <main class="wrap">
 <section class="stage"><canvas id="orbit" aria-label="Twelve inventory slots circling the PixelPro mark. Drag to turn."></canvas><h1>Every car<span>shows its proof.</span></h1></section>
 <p class="note">Design preview with sample slots. No real vehicle, price or availability is shown, and nothing here is connected to your database. Drag the orbit to turn it.</p>
-<h2>The Proof Mark</h2><p>Your four squares become the listing's status. Each tile is one checked fact. Tap the tiles to try it.</p>
+<h2>The Proof Mark</h2><p>Your four squares become the listing's status. Each tile is one checked fact, and the SalesDesk enquiry button unlocks only when all four are checked. Tap the tiles to try it.</p>
 <div class="grid" id="cards"></div>
 <h2>Import bay</h2><p>Nothing is saved until you have seen which of these four piles each row falls into.</p>
 <div class="bay">
@@ -42,8 +42,8 @@ h2{font-size:26px;margin:52px 0 6px}
 const facts=['SOURCE','SELLER','PRICE','STOCK'],cards=document.getElementById('cards');
 [['Sample slot A',[1,1,1,1]],['Sample slot B',[1,1,0,0]],['Sample slot C',[1,0,0,0]]].forEach(([n,on])=>{
   const c=document.createElement('article');c.className='card';
-  c.innerHTML=`<h3>${n}</h3>Year, make and model go here<div class="seal">${facts.map((f,i)=>`<button aria-pressed="${!!on[i]}">${f}</button>`).join('')}</div><span class="state" role="status"></span>`;
-  const sync=()=>{const k=c.querySelectorAll('[aria-pressed=true]').length;c.classList.toggle('full',k===4);c.querySelector('.state').textContent=k===4?'4 of 4 checked: ready to publish':`${k} of 4 checked: stays private`};
+  c.innerHTML=`<h3>${n}</h3>Year, make and model go here<div class="seal">${facts.map((f,i)=>`<button aria-pressed="${!!on[i]}">${f}</button>`).join('')}</div><span class="state" role="status"></span><br><button class="go" disabled>Enquire on SalesDesk</button>`;
+  const sync=()=>{const k=c.querySelectorAll('[aria-pressed=true]').length;c.classList.toggle('full',k===4);c.querySelector('.go').disabled=k<4;c.querySelector('.state').textContent=k===4?'4 of 4 checked: ready to publish':`${k} of 4 checked: stays private`};
   c.onclick=e=>{const b=e.target.closest('.seal button');if(b){b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');sync()}};sync();cards.append(c)});
 const cv=document.getElementById('orbit'),x=cv.getContext('2d'),mb=document.getElementById('motion');
 let W,H,a=0,tilt=0,drag=null,run=!matchMedia('(prefers-reduced-motion: reduce)').matches;
