@@ -1,0 +1,69 @@
+<!doctype html><html lang="en-ZA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PixelPro Auto Desk: identity preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#08070e;--panel:#100e1b;--line:#272240;--violet:#7b2fff;--teal:#06d6a8;--amber:#ffc24a;--text:#f1eff8;--mute:#9a94b3}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:var(--text);font:13px/1.65 'Space Mono',ui-monospace,monospace;overflow-x:hidden}
+h1,h2,h3{font-family:Syne,system-ui,sans-serif;margin:0;line-height:1.05}
+header{display:flex;gap:12px;align-items:center;padding:16px;max-width:1100px;margin:auto}header b{font:800 14px Syne,sans-serif;letter-spacing:.28em}
+button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);padding:9px 14px;cursor:pointer}button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}button[aria-pressed=true]{border-color:var(--teal)}
+header button{margin-left:auto}
+.wrap{max-width:1100px;margin:auto;padding:0 16px 48px}
+.stage{position:relative;height:min(76vh,600px);min-height:440px}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+.stage h1{position:absolute;left:0;bottom:0;font-size:clamp(34px,7vw,76px);pointer-events:none;text-shadow:0 4px 30px var(--ink)}
+.stage h1 span{color:var(--teal);display:block}
+.note{color:var(--mute);border-left:3px solid var(--violet);padding-left:12px;margin:18px 0}
+h2{font-size:26px;margin:52px 0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);padding:18px;clip-path:polygon(0 0,calc(100% - 34px) 0,100% 34px,100% 100%,0 100%)}
+.card h3{font-size:20px;margin-bottom:4px}
+.seal{display:grid;grid-template-columns:52px 52px;gap:8px;margin:18px 0;transform:perspective(400px) rotateX(24deg) rotateZ(-8deg);width:max-content}
+.seal button{width:52px;height:52px;padding:0;border-radius:11px;border:2px solid var(--line);font-size:9px;transition:transform .25s,background .25s}
+.seal button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--ink);font-weight:700;transform:translateY(-7px);box-shadow:0 9px 0 #046b55}
+.seal button:nth-child(odd)[aria-pressed=true]{background:var(--violet);border-color:var(--violet);color:#fff;box-shadow:0 9px 0 #3c1580}
+.state{font-weight:700;color:var(--amber)}.full .state{color:var(--teal)}
+.bay{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1px;background:var(--line);margin-top:18px;border:1px solid var(--line)}
+.bay div{background:var(--panel);padding:16px}.bay b{font:800 17px Syne,sans-serif;display:block}.bay i{display:block;width:100%;height:5px;margin-bottom:12px}
+</style></head><body>
+<header><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4" fill="#8b46ff"/><rect x="23" y="3" width="14" height="14" rx="4" fill="none" stroke="#06d6a8" stroke-width="2"/><rect x="3" y="23" width="14" height="14" rx="4" fill="none" stroke="#7b2fff" stroke-width="2"/><rect x="22" y="22" width="16" height="16" rx="4" fill="#06d6a8"/></svg><b>PIXELPRO AUTO DESK</b><button id="motion">Pause motion</button></header>
+<main class="wrap">
+<section class="stage"><canvas id="orbit" aria-label="Twelve inventory slots circling the PixelPro mark. Drag to turn."></canvas><h1>Every car<span>shows its proof.</span></h1></section>
+<p class="note">Design preview with sample slots. No real vehicle, price or availability is shown, and nothing here is connected to your database. Drag the orbit to turn it.</p>
+<h2>The Proof Mark</h2><p>Your four squares become the listing's status. Each tile is one checked fact. Tap the tiles to try it.</p>
+<div class="grid" id="cards"></div>
+<h2>Import bay</h2><p>Nothing is saved until you have seen which of these four piles each row falls into.</p>
+<div class="bay">
+<div><i style="background:var(--teal)"></i><b>New</b>No matching record. Added as unavailable until you verify it.</div>
+<div><i style="background:var(--violet)"></i><b>Changed</b>Same car, different value. Old and new shown side by side.</div>
+<div><i style="background:var(--mute)"></i><b>Same</b>Identical. Skipped, so re-importing is safe.</div>
+<div><i style="background:var(--amber)"></i><b>Held</b>Missing or doubtful data. Listed with the reason.</div></div>
+</main>
+<script>
+const facts=['SOURCE','SELLER','PRICE','STOCK'],cards=document.getElementById('cards');
+[['Sample slot A',[1,1,1,1]],['Sample slot B',[1,1,0,0]],['Sample slot C',[1,0,0,0]]].forEach(([n,on])=>{
+  const c=document.createElement('article');c.className='card';
+  c.innerHTML=`<h3>${n}</h3>Year, make and model go here<div class="seal">${facts.map((f,i)=>`<button aria-pressed="${!!on[i]}">${f}</button>`).join('')}</div><span class="state" role="status"></span>`;
+  const sync=()=>{const k=c.querySelectorAll('[aria-pressed=true]').length;c.classList.toggle('full',k===4);c.querySelector('.state').textContent=k===4?'4 of 4 checked: ready to publish':`${k} of 4 checked: stays private`};
+  c.onclick=e=>{const b=e.target.closest('.seal button');if(b){b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');sync()}};sync();cards.append(c)});
+const cv=document.getElementById('orbit'),x=cv.getContext('2d'),mb=document.getElementById('motion');
+let W,H,a=0,tilt=0,drag=null,run=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const label=()=>mb.textContent=run?'Pause motion':'Play motion';label();mb.onclick=()=>{run=!run;label()};
+function size(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(()=>{size();draw(0)}).observe(cv);
+cv.onpointerdown=e=>{drag=e.clientX;cv.setPointerCapture(e.pointerId)};cv.onpointerup=cv.onpointercancel=()=>drag=null;
+cv.onpointermove=e=>{if(drag!==null){a+=(e.clientX-drag)*.008;drag=e.clientX}};
+function tile(px,py,s,w,fill,stroke){x.save();x.translate(px,py);x.transform(w,0,0,1,0,0);x.beginPath();x.roundRect(-s/2,-s/2,s,s,s*.22);if(fill){x.fillStyle=fill;x.fill()}x.strokeStyle=stroke;x.lineWidth=2;x.stroke();x.restore()}
+function draw(t){
+  x.clearRect(0,0,W,H);const cx=W/2,cy=H*.42,R=Math.min(W*.4,330),u=Math.min(W,H)*.1;
+  for(let r=1;r<=4;r++){x.beginPath();x.ellipse(cx,cy,R*r/3.4,R*r/11,0,0,7);x.strokeStyle='#7b2fff'+['55','40','2c','1c'][r-1];x.lineWidth=1;x.stroke()}
+  const slots=[...Array(12)].map((_,i)=>{const p=a+i*Math.PI/6;return{i,z:Math.sin(p),px:cx+Math.cos(p)*R,py:cy+Math.sin(p)*R*.34+Math.sin(t/700+i)*7}}).sort((m,n)=>m.z-n.z);
+  const slot=s=>{const k=.62+(s.z+1)*.3,col=s.i%3===0?'#ffc24a':s.i%2?'#06d6a8':'#8b46ff';x.globalAlpha=.4+(s.z+1)*.3;
+    x.beginPath();x.moveTo(cx,cy);x.lineTo(s.px,s.py);x.strokeStyle=col+'33';x.lineWidth=1;x.stroke();
+    tile(s.px,s.py,u*k,.45+Math.abs(s.z)*.55,'#100e1b',col);x.fillStyle=col;x.font=`700 ${11*k}px 'Space Mono',monospace`;x.textAlign='center';x.fillText(String(s.i+1).padStart(2,'0'),s.px,s.py+4*k);x.globalAlpha=1};
+  slots.filter(s=>s.z<0).forEach(slot);
+  const g=u*1.25,flip=Math.cos(a*.7),w=.35+Math.abs(flip)*.65,b=Math.sin(t/900)*5;
+  x.shadowColor='#7b2fff';x.shadowBlur=45;
+  [[-1,-1,'#8b46ff','#8b46ff'],[1,-1,null,'#06d6a8'],[-1,1,null,'#7b2fff'],[1,1,'#06d6a8','#06d6a8']].forEach(([dx,dy,f,s],i)=>tile(cx+dx*g*.58*w,cy+dy*g*.58+(i%3?-b:b),g,w,f,s));
+  x.shadowBlur=0;slots.filter(s=>s.z>=0).forEach(slot)}
+let last=0;(function loop(t=0){if(run&&drag===null)a+=Math.min(t-last,50)*.00018;last=t;draw(run?t:0);requestAnimationFrame(loop)})();
+</script></body></html>
