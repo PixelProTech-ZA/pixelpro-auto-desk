@@ -1,7 +1,8 @@
 --- a/worker.js
 +++ b/worker.js
 @@ -1,28 +1,114 @@
- const CONTACT={phone:'065 197 1461',whatsapp:'27651971461',email:'pixelprotechsolutions@proton.me'};
+-const CONTACT={phone:'065 197 1461',whatsapp:'27651971461',email:'pixelprotechsolutions@proton.me'};
++const CONTACT={phone:'065 197 1461',whatsapp:'27640630575',email:'pixelprotechsolutions@proton.me'};
  const json=(d,s=200)=>Response.json(d,{status:s,headers:{'cache-control':'no-store'}});
  const fail=(m,s=400)=>json({error:m},s);
 -const FIELDS=['make','model','variant','year','price','mileage','transmission','fuel_type','body_type','location','description','salesdesk_url','status','last_verified'];
@@ -202,7 +203,12 @@
  const R=n=>n==null||n===''?'—':'R '+Number(n).toLocaleString('en-US',{minimumFractionDigits:Number(n)%1?2:0,maximumFractionDigits:2}).replace(/,/g,' ');
 --- a/public.js
 +++ b/public.js
-@@ -14,29 +14,32 @@
+@@ -10,33 +10,36 @@
+ const source=sessionStorage.getItem('ppa-src');
+ let cars,contact;
+ try{[cars,contact]=await Promise.all([db.rpc('public_vehicles'),db.rpc('public_contact')])}catch(e){app.innerHTML='<p class="note">We could not load the vehicles. Please try again shortly.</p>';throw e}
+-$('#foot').innerHTML=`<p>${esc(DISCLOSURE)}</p><p>Contact: <a href="tel:${esc(contact.phone)}">${esc(contact.phone)}</a> · <a href="https://wa.me/${esc(contact.whatsapp)}">WhatsApp</a> · <a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a> · <a href="cars-privacy.html">Privacy policy</a></p>`;
++$('#foot').innerHTML=`<p>${esc(DISCLOSURE)}</p><p>Contact: Call <a href="tel:${esc(contact.phone)}">${esc(contact.phone)}</a> · <a href="https://wa.me/${esc(contact.whatsapp)}">WhatsApp ${esc(contact.whatsapp.replace(/^27(\d\d)(\d{3})(\d{4})$/,"0$1 $2 $3"))}</a> · <a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a> · <a href="cars-privacy.html">Privacy policy</a></p>`;
  const img=(c,i=0)=>c.images[i]?`<img src="${esc(db.photoUrl(c.images[i]))}" alt="${esc(carName(c))}" loading="lazy">`:'Photo to follow';
  const avail=c=>c.status==='reserved'?'<span class="tag warn">Reserved</span>':'';
  const id=q.get('id');

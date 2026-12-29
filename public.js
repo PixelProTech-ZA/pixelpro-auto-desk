@@ -10,7 +10,7 @@ if(q.get('src')||!sessionStorage.getItem('ppa-src'))sessionStorage.setItem('ppa-
 const source=sessionStorage.getItem('ppa-src');
 let cars,contact;
 try{[cars,contact]=await Promise.all([db.rpc('public_vehicles'),db.rpc('public_contact')])}catch(e){app.innerHTML='<p class="note">We could not load the vehicles. Please try again shortly.</p>';throw e}
-$('#foot').innerHTML=`<p>${esc(DISCLOSURE)}</p><p>Contact: <a href="tel:${esc(contact.phone)}">${esc(contact.phone)}</a> · <a href="https://wa.me/${esc(contact.whatsapp)}">WhatsApp</a> · <a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a> · <a href="cars-privacy.html">Privacy policy</a></p>`;
+$('#foot').innerHTML=`<p>${esc(DISCLOSURE)}</p><p>Contact: Call <a href="tel:${esc(contact.phone)}">${esc(contact.phone)}</a> · <a href="https://wa.me/${esc(contact.whatsapp)}">WhatsApp ${esc(contact.whatsapp.replace(/^27(\d\d)(\d{3})(\d{4})$/,"0$1 $2 $3"))}</a> · <a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a> · <a href="cars-privacy.html">Privacy policy</a></p>`;
 const img=(c,i=0)=>c.images[i]?`<img src="${esc(db.photoUrl(c.images[i]))}" alt="${esc(carName(c))}" loading="lazy">`:'Photo to follow';
 const avail=c=>c.status==='reserved'?'<span class="tag warn">Reserved</span>':'';
 const id=q.get('id');

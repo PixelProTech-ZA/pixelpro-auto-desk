@@ -1,4 +1,4 @@
-const CONTACT={phone:'065 197 1461',whatsapp:'27651971461',email:'pixelprotechsolutions@proton.me'};
+const CONTACT={phone:'065 197 1461',whatsapp:'27640630575',email:'pixelprotechsolutions@proton.me'};
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{'cache-control':'no-store'}});
 const fail=(m,s=400)=>json({error:m},s);
 

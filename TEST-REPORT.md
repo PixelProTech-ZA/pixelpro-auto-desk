@@ -1,7 +1,7 @@
 # Test report, 29 December 2026
 Run on Cloudflare's local runtime (wrangler 4.177.0) with a local database and Chromium. Sample records only. Live Worker and database untouched.
 
-## Result: 42 of 42 passed
+## Result: 44 of 44 passed
 | Area | What was checked |
 |---|---|
 | Upgrade | Existing record survives the migration |
