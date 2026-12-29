@@ -1,0 +1,47 @@
+/* Showroom only: loud, fast, street. Brand violet and teal from the PixelProTech mark. */
+body.fx{--bg:#07060d;--panel:#120f1f;--panel2:#1b1730;--line:#2e2850;--blue:#7b2fff;--teal:#06d6a8;--hot:#ff2e88;--sun:#ffe14a;overflow-x:hidden}
+.fx h1,.fx h2,.fx .hype,.fx .price{font-family:Impact,"Arial Narrow","Roboto Condensed",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.fx h2{font-size:22px}.fx header{background:#07060d;border-bottom:3px solid var(--teal)}
+.hero{position:relative;overflow:hidden;background:var(--blue);padding:28px 20px 96px;margin:-20px -20px 0;isolation:isolate}
+.hero .hype{font-size:clamp(46px,11vw,128px);line-height:.92;margin:0;transform:skewX(-8deg);text-shadow:5px 5px 0 #07060d}
+.hero .hype em{font-style:normal;color:var(--sun);display:block}.hero p{max-width:520px;font-weight:700;font-size:16px}
+.go{display:inline-block;background:var(--sun);color:#07060d;font:400 22px Impact,"Arial Narrow",sans-serif;text-transform:uppercase;padding:12px 28px;border:3px solid #07060d;box-shadow:6px 6px 0 #07060d;transform:skewX(-8deg);transition:transform .12s,box-shadow .12s}
+.go:hover{transform:skewX(-8deg) translate(3px,3px);box-shadow:3px 3px 0 #07060d}
+.speed{position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(100deg,transparent 0 70px,#ffffff14 70px 76px,transparent 76px 190px);animation:rush .6s linear infinite}
+@keyframes rush{to{background-position:-193px 0}}
+.road{position:absolute;left:0;right:0;bottom:0;height:64px;background:#07060d;border-top:4px solid var(--teal)}
+.road:after{content:"";position:absolute;left:0;right:0;top:30px;height:5px;background:repeating-linear-gradient(90deg,var(--sun) 0 36px,transparent 36px 72px);animation:lane .35s linear infinite}
+@keyframes lane{to{background-position:-72px 0}}
+.ride{position:absolute;bottom:14px;width:150px;left:0;z-index:1;animation:drive var(--t) linear var(--d) infinite both}
+@keyframes drive{from{transform:translateX(-180px)}to{transform:translateX(100vw)}}
+.ride svg,.splash svg{display:block;width:100%;animation:bounce .22s ease-in-out infinite alternate}
+@keyframes bounce{to{translate:0 -2px}}
+.wheel{animation:spin .25s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes spin{to{transform:rotate(360deg)}}
+.ticker{overflow:hidden;background:var(--sun);color:#07060d;margin:0 -20px 20px;transform:rotate(-1.2deg) scale(1.02);border-block:3px solid #07060d}
+.ticker div{display:flex;width:max-content;animation:tick var(--t) linear infinite}.ticker:hover div,.ticker:focus-within div{animation-play-state:paused}
+.ticker a{color:#07060d;font:400 20px Impact,"Arial Narrow",sans-serif;text-transform:uppercase;padding:8px 22px;white-space:nowrap}
+@keyframes tick{to{transform:translateX(-50%)}}
+.fx .card{position:relative;border:2px solid var(--line);border-radius:14px;transition:transform .15s,box-shadow .15s,border-color .15s;animation:launch .5s cubic-bezier(.2,1.4,.4,1) both}
+.fx .card:hover,.fx .card:focus-within{transform:translateY(-6px) rotate(-.6deg);border-color:var(--teal);box-shadow:8px 8px 0 var(--blue)}
+@keyframes launch{from{opacity:0;transform:translateX(-60px) skewX(10deg)}}
+.fx .price{color:var(--sun);font-weight:400;font-size:30px}.fx .card .pic{overflow:hidden}.fx .card .pic img{transition:transform .3s}.fx .card:hover .pic img{transform:scale(1.08)}
+.drop{position:absolute;top:10px;left:10px;background:var(--hot);color:#fff;font:400 15px Impact,sans-serif;padding:4px 12px;transform:rotate(-7deg);border:2px solid #fff;z-index:1;text-transform:uppercase}
+.fx .btn,.fx .primary{background:var(--hot);border-color:var(--hot);font-weight:800;text-transform:uppercase}
+.grab{text-align:center}
+.splash{position:fixed;inset:0;z-index:20;background:#07060d;display:flex;flex-direction:column;justify-content:center;overflow:hidden;cursor:pointer;animation:gone .4s 2.1s forwards}
+.splash .lanecar{width:min(46vw,330px);animation:zoom 1s cubic-bezier(.6,0,.3,1) both}.splash .lanecar:nth-child(2){animation-delay:.2s}.splash .lanecar:nth-child(3){animation-delay:.4s}
+@keyframes zoom{from{transform:translateX(-110%)}to{transform:translateX(105vw)}}
+.splash b{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font:400 clamp(44px,12vw,140px)/1 Impact,"Arial Narrow",sans-serif;text-transform:uppercase;transform:skewX(-8deg);text-shadow:5px 5px 0 var(--blue);animation:slam .45s .5s both}
+@keyframes slam{from{opacity:0;scale:2.4}}@keyframes gone{to{opacity:0;visibility:hidden}}
+.paused *{animation-play-state:paused!important}
+#motion{position:fixed;right:12px;bottom:12px;z-index:8;font-size:12px}
+@media(max-width:760px){.hero,.ticker{margin-inline:-12px}.hero{margin-top:-12px}.ride{width:104px}}
+@media(prefers-reduced-motion:reduce){.fx *{animation:none!important;transition:none!important}.splash,#motion{display:none}.ride{transform:translateX(var(--park))}.ticker{overflow-x:auto}}
+.fx main.wrap{overflow-x:clip}
+/* full-bleed, two-lane traffic */
+.fx .hero,.fx .ticker{margin-inline:calc(50% - 50vw)}.fx main.wrap{overflow:visible}body.fx{overflow-x:clip}html:has(body.fx){overflow-x:clip}
+.fx .hero{padding:32px max(16px,calc(50vw - 570px)) 180px}.fx .road{height:140px}.fx .road:after{top:66px}
+.fx .ride{width:clamp(170px,24vw,330px)}.fx .ride.far{bottom:74px;width:clamp(120px,16vw,210px)}.fx .ride.near{z-index:2;bottom:6px}
+.smoke{position:absolute;right:92%;bottom:6%;width:60%;height:34%;background:radial-gradient(circle,#fff5 30%,transparent 32%) 0 0/22px 18px;animation:puff .3s linear infinite}
+@keyframes puff{to{background-position:-22px 0}}
+@media(max-width:760px){.fx #flt{display:grid;grid-template-columns:1fr 1fr}.fx #flt>*{min-width:0;width:100%}.fx .hero{padding-bottom:160px}}
