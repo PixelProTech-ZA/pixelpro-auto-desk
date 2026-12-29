@@ -1,0 +1,8 @@
+{
+  // PRODUCTION. Used only with: npx wrangler deploy -c wrangler.production.jsonc  (after written approval)
+  "name": "pixelpro-auto-desk",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." },
+  "d1_databases": [{ "binding": "DB", "database_name": "pixelpro-desk", "database_id": "3e1baf6a-3ed8-4a9a-979c-277ac687d9ae" }]
+}

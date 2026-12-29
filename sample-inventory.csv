@@ -1,0 +1,6 @@
+source_url,seller_name,seller_stock_no,registration,vin,make,model,variant,year,price,mileage,transmission,fuel_type,body_type,condition,colour,location,description,status,last_verified,photo_prefix,photo_permission_ref
+"https://salesdesk.co.za/cars-for-sale/SAMPLE-NOT-REAL/a/?ref=SAMPLE-A","Sample Seller PRIVATE","S-A","","SAMPLEVINA","SAMPLE","Test Car A","","2020","R 100 000","10 000","","","","","","Sample town","Sample record, ""not"" a real vehicle.","available","2026-12-29","SAMPLEA","SAMPLE-PERMISSION"
+"","Sample Seller PRIVATE","S-B","","","SAMPLE","Test Car B","","2020","200000","","","","","","","Sample town","","","","",""
+"","Sample Seller PRIVATE","S-C","","","SAMPLE","Test Car C (no price)","","2020","","","","","","","","Sample town","","","","",""
+"","Sample Seller PRIVATE","S-D","","","SAMPLE","Test Car D (unclear price)","","2020","90k","","","","","","","Sample town","","","","",""
+"https://salesdesk.co.za/cars-for-sale/SAMPLE-NOT-REAL/a/?ref=OTHER","Sample Seller PRIVATE","","","","SAMPLE","Test Car E (repeat of A)","","2020","1","","","","","","","Sample town","","","","",""

@@ -1,3 +1,7 @@
+// GitHub Pages has no database. Send its visitors to the Worker, keeping the page, ?id= and ?src=.
+const WORKER='https://pixelpro-auto-desk.acouvex-ai.workers.dev';
+if(location.hostname.endsWith('github.io'))location.replace(WORKER+'/'+(location.pathname.split('/').pop()||'cars.html')+location.search+location.hash);
+const isSalesDesk=u=>{try{const x=new URL(u);return x.protocol==='https:'&&/^(www\.)?salesdesk\.co\.za$/.test(x.hostname)}catch{return false}};
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const R=n=>n==null||n===''?'—':'R '+Number(n).toLocaleString('en-US',{minimumFractionDigits:Number(n)%1?2:0,maximumFractionDigits:2}).replace(/,/g,' ');

@@ -1,7 +1,8 @@
 {
-  "name": "pixelpro-auto-desk",
-  "main": "src/worker.js",
+  // TEST configuration. It deliberately does not name the production Worker or database.
+  "name": "pixelpro-auto-desk-test",
+  "main": "worker.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public" },
-  "d1_databases": [{ "binding": "DB", "database_name": "pixelpro-desk", "database_id": "PASTE-ID-HERE" }]
+  "assets": { "directory": "." },
+  "d1_databases": [{ "binding": "DB", "database_name": "pixelpro-desk-test", "database_id": "00000000-0000-0000-0000-000000000000" }]
 }

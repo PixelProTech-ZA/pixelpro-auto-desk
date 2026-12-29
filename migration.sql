@@ -1,0 +1,11 @@
+alter table vehicles add column condition text;
+alter table vehicles add column colour text;
+alter table vehicles add column source_key text;
+create unique index vehicles_source_key on vehicles(source_key) where source_key is not null;
+create table vehicle_private(vehicle_id integer primary key, seller_name text, seller_stock_no text, registration text, vin text, photo_permission_ref text);
+create unique index private_vin on vehicle_private(vin) where vin is not null;
+create unique index private_reg on vehicle_private(registration) where registration is not null;
+create unique index private_seller_stock on vehicle_private(lower(seller_name),lower(seller_stock_no)) where seller_name is not null and seller_stock_no is not null;
+alter table photos add column name text;
+create unique index photos_name on photos(vehicle_id,name) where name is not null;
+create table login_attempts(ip text, at text default (datetime('now')));

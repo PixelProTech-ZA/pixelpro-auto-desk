@@ -1,0 +1,3 @@
+source_url,seller_name,seller_stock_no,registration,vin,make,model,variant,year,price,mileage,transmission,fuel_type,body_type,condition,colour,location,description,status,last_verified,photo_prefix,photo_permission_ref
+"","Sample Seller PRIVATE","S-A","","","","","","","95000","","","","","","","","","","","",""
+"","Sample Seller PRIVATE","S-B","","","SAMPLE","Test Car B","","2020","200000","","","","","","","Sample town","","","","",""

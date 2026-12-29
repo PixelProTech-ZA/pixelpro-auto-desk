@@ -1,0 +1,323 @@
+--- a/worker.js
++++ b/worker.js
+@@ -1,28 +1,114 @@
+ const CONTACT={phone:'065 197 1461',whatsapp:'27651971461',email:'pixelprotechsolutions@proton.me'};
+ const json=(d,s=200)=>Response.json(d,{status:s,headers:{'cache-control':'no-store'}});
+ const fail=(m,s=400)=>json({error:m},s);
+-const FIELDS=['make','model','variant','year','price','mileage','transmission','fuel_type','body_type','location','description','salesdesk_url','status','last_verified'];
+-const txt=(v,n)=>String(v??'').trim().slice(0,n);
++
++// Column names listed here are the only ones written, and PUBLIC is the only list sent to visitors.
++const CAR=['make','model','variant','year','price','mileage','transmission','fuel_type','body_type','condition','colour','location','description','salesdesk_url','source_key','status','last_verified'];
++const PRIVATE=['seller_name','seller_stock_no','registration','vin','photo_permission_ref'];
++const PUBLIC=['id','stock_no','make','model','variant','year','price','mileage','transmission','fuel_type','body_type','condition','colour','location','description','salesdesk_url','status','date_added','last_verified'];
++const STATUS=['available','reserved','sold','unavailable'];
++const LIVE="('available','reserved')";
++
++const txt=(v,n=300)=>String(v??'').trim().slice(0,n);
+ const hash=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
++const today=()=>new Date(Date.now()+72e5).toISOString().slice(0,10);
++const isSalesDesk=u=>{try{const x=new URL(u);return x.protocol==='https:'&&/^(www\.)?salesdesk\.co\.za$/.test(x.hostname)}catch{return false}};
++const sourceKey=u=>u&&isSalesDesk(u)?new URL(u).pathname.toLowerCase().replace(/\/+$/,''):null;
++const amount=v=>{const s=txt(v).replace(/^R\s*/i,'');return /^(\d+|\d{1,3}([ ,]\d{3})+)(\.\d{1,2})?$/.test(s)?Number(s.replace(/[ ,]/g,'')):NaN};
++
++// Turns raw input into stored values. A blank stays null; a doubtful value is an error, never a guess.
++function clean(b){
++  const v={},errors=[];
++  for(const f of[...CAR,...PRIVATE])v[f]=txt(b[f],f==='description'?3000:300)||null;
++  for(const f of['price','mileage','year'])if(v[f]!==null){
++    const n=amount(v[f]);
++    if(Number.isNaN(n)||(f!=='price'&&!Number.isInteger(n)))errors.push(`${f} "${v[f]}" is not a clear number`);
++    else v[f]=n;
++  }
++  if(typeof v.price==='number'&&v.price<=0)errors.push('price must be above zero');
++  if(typeof v.year==='number'&&(v.year<1950||v.year>new Date().getUTCFullYear()+1))errors.push('year is out of range');
++  if(v.status&&!STATUS.includes(v.status=v.status.toLowerCase()))errors.push('status is not recognised');
++  if(v.salesdesk_url&&!isSalesDesk(v.salesdesk_url))errors.push('link must be a https://salesdesk.co.za/ address');
++  for(const f of['vin','registration'])if(v[f])v[f]=v[f].toUpperCase().replace(/[\s-]/g,'')||null;
++  v.source_key=sourceKey(v.salesdesk_url);
++  return{v,errors};
++}
++
+ async function isAdmin(req,env){
+-  if(!env.ADMIN_PASSWORD)return false;
+-  const [a,b]=await Promise.all([hash(req.headers.get('x-admin')||''),hash(env.ADMIN_PASSWORD)]);
+-  return crypto.subtle.timingSafeEqual(a,b);
++  if(!env.ADMIN_PASSWORD||!req.headers.get('x-admin'))return false;
++  const ip=req.headers.get('cf-connecting-ip')||'local';
++  const t=await env.DB.prepare("select count(*) n from login_attempts where ip=? and at>datetime('now','-15 minutes')").bind(ip).first();
++  if(t.n>=5)throw{status:429,message:'Too many wrong passwords. Wait 15 minutes.'};
++  const [a,b]=await Promise.all([hash(req.headers.get('x-admin')),hash(env.ADMIN_PASSWORD)]);
++  if(crypto.subtle.timingSafeEqual(a,b))return true;
++  await env.DB.prepare('insert into login_attempts(ip) values(?)').bind(ip).run();
++  return false;
+ }
+-async function vehicles(db,where){
+-  const {results}=await db.prepare(`select v.*,(select json_group_array(id) from photos p where p.vehicle_id=v.id) images from vehicles v ${where} order by id desc`).all();
+-  return results.map(v=>({...v,images:JSON.parse(v.images)}));
++
++const images=`(select json_group_array(id) from photos p where p.vehicle_id=v.id) images`;
++async function rows(db,sql){const {results}=await db.prepare(sql).all();return results.map(v=>({...v,images:JSON.parse(v.images)}))}
++const publicCars=db=>rows(db,`select ${PUBLIC.map(f=>'v.'+f).join()},${images} from vehicles v where status in${LIVE} order by id desc`);
++const adminCars=db=>rows(db,`select v.*,${PRIVATE.map(f=>'x.'+f).join()},${images} from vehicles v left join vehicle_private x on x.vehicle_id=v.id order by v.id desc`);
++
++const insertCar=(db,v)=>{const car={...v,status:v.status||'unavailable'};return[
++  db.prepare(`insert into vehicles(${CAR.join()}) values(${CAR.map(()=>'?').join()})`).bind(...CAR.map(f=>car[f])),
++  db.prepare("update vehicles set stock_no='PPA-'||printf('%04d',id) where id=last_insert_rowid()"),
++  db.prepare(`insert into vehicle_private(vehicle_id,${PRIVATE.join()}) values(last_insert_rowid(),${PRIVATE.map(()=>'?').join()})`).bind(...PRIVATE.map(f=>car[f]))];};
++const updateCar=(db,id,v)=>[
++  db.prepare(`update vehicles set ${CAR.map(f=>f+'=?').join()} where id=?`).bind(...CAR.map(f=>v[f]),id),
++  db.prepare(`insert into vehicle_private(vehicle_id,${PRIVATE.join()}) values(?,${PRIVATE.map(()=>'?').join()}) on conflict(vehicle_id) do update set ${PRIVATE.map(f=>f+'=excluded.'+f).join()}`).bind(id,...PRIVATE.map(f=>v[f]))];
++
++const keys=v=>[v.vin&&'vin:'+v.vin,v.registration&&'reg:'+v.registration,v.seller_name&&v.seller_stock_no&&`stock:${v.seller_name}|${v.seller_stock_no}`.toLowerCase(),v.source_key&&'link:'+v.source_key].filter(Boolean);
++
++// Sorts each CSV row into new / changed / same / held. Writes nothing.
++function classify(input,cars){
++  const index=new Map();
++  for(const c of cars)for(const k of keys(c))index.set(k,c);
++  const seen=new Map();
++  return input.map((raw,i)=>{
++    const row=i+2,{v,errors}=clean({...raw,salesdesk_url:raw.source_url??raw.salesdesk_url});
++    const out={row,label:[v.year,v.make,v.model].filter(Boolean).join(' ')||'(no name)',photo_prefix:txt(raw.photo_prefix,60)};
++    const held=reason=>({...out,kind:'held',reason});
++    if(errors.length)return held(errors.join('; '));
++    const mine=keys(v);
++    if(!mine.length)return held('needs a SalesDesk link, VIN, registration, or seller name plus stock number');
++    const twin=mine.map(k=>seen.get(k)).find(Boolean);
++    mine.forEach(k=>seen.set(k,row));
++    if(twin)return held('same car as row '+twin);
++    const found=[...new Set(mine.map(k=>index.get(k)).filter(Boolean))];
++    if(found.length>1)return held('its identifiers belong to different cars: '+found.map(c=>c.stock_no).join(', '));
++    const old=found[0];
++    if(!old){
++      const missing=['make','model','year','price'].filter(f=>v[f]===null);
++      if(missing.length)return held('missing '+missing.join(', '));
++      const note=v.status&&v.status!=='unavailable'?`file says ${v.status}; added as unavailable until you verify it`:'added as unavailable until you verify it';
++      return{...out,kind:'new',note,values:{...v,status:v.status==='sold'?'sold':'unavailable',last_verified:null}};
++    }
++    for(const f of['vin','registration'])if(v[f]&&old[f]&&v[f]!==old[f])return held(`${f} differs from ${old.stock_no}`);
++    const next={},changes=[];
++    for(const f of[...CAR,...PRIVATE])next[f]=old[f]??null;
++    for(const f of[...CAR,...PRIVATE]){
++      if(f==='last_verified'||f==='source_key'||v[f]===null)continue;
++      if(f==='status'&&!['sold','unavailable'].includes(v[f]))continue;
++      if(String(v[f])!==String(old[f]??'')){next[f]=v[f];changes.push({field:f,from:old[f],to:v[f]})}
++    }
++    next.source_key=sourceKey(next.salesdesk_url);
++    return{...out,id:old.id,stock_no:old.stock_no,kind:changes.length?'changed':'same',changes,values:next};
++  });
+ }
++
+ export default{
+   async fetch(req,env){
+     const path=new URL(req.url).pathname,db=env.DB;
+     const run=(q,...a)=>db.prepare(q).bind(...a).run();
+     try{
+       if(path.startsWith('/photo/')){
+-        const p=await db.prepare('select data from photos where id=?').bind(+path.slice(7)).first();
+-        return p?new Response(new Uint8Array(p.data),{headers:{'content-type':'image/jpeg','cache-control':'public,max-age=86400'}}):fail('Not found',404);
++        const p=await db.prepare('select p.data,v.status from photos p join vehicles v on v.id=p.vehicle_id where p.id=?').bind(+path.slice(7)).first();
++        const live=p&&['available','reserved'].includes(p.status);
++        if(!p||(!live&&!await isAdmin(req,env)))return fail('Not found',404);
++        return new Response(new Uint8Array(p.data),{headers:{'content-type':'image/jpeg','cache-control':live?'public,max-age=3600':'no-store'}});
+       }
+-      if(path==='/api/public_vehicles')return json(await vehicles(db,"where status in('available','reserved')"));
++      if(path==='/api/public_vehicles')return json(await publicCars(db));
+       if(path==='/api/public_contact')return json(CONTACT);
+       const b=req.method==='POST'?await req.json():{};
+       if(path==='/api/record_view'){
+@@ -36,7 +122,9 @@
+         if(name.length<2)return fail('Please enter your name.');
+         if(digits.length<9||digits.length>15)return fail('Please enter a valid mobile number.');
+         if(p.consent_contact!=='true')return fail('We need your consent to contact you about this enquiry.');
+-        if(!await db.prepare("select 1 from vehicles where id=? and status in('available','reserved')").bind(+p.vehicle_id).first())return fail('This vehicle is no longer listed.');
++        const car=await db.prepare(`select salesdesk_url from vehicles where id=? and status in${LIVE}`).bind(+p.vehicle_id).first();
++        if(!car)return fail('This vehicle is no longer listed.');
++        if(isSalesDesk(car.salesdesk_url))return fail('Please enquire about this vehicle on SalesDesk.');
+         if((await db.prepare("select count(*) n from enquiries where at>datetime('now','-1 hour')").first()).n>=60)return fail('We are busy right now. Please phone or WhatsApp us.',429);
+         const r=await run('insert into enquiries(vehicle_id,name,mobile,email,preferred_contact,budget,finance,trade_in,message,source,consent_marketing) values(?,?,?,?,?,?,?,?,?,?,?)',
+           +p.vehicle_id,name,mobile,txt(p.email,150),txt(p.preferred_contact,10),txt(p.budget,9),+(p.finance==='true'),+(p.trade_in==='true'),txt(p.message,1500),txt(p.source,20),+(p.consent_marketing==='true'));
+@@ -45,25 +133,42 @@
+       if(!path.startsWith('/api/admin/'))return fail('Not found',404);
+       if(!await isAdmin(req,env))return fail('Wrong password',401);
+       const act=path.slice(11);
+-      if(act==='data')return json({cars:await vehicles(db,''),enquiries:(await db.prepare("select e.*,v.make||' '||v.model car,(select count(*) from views w where w.vehicle_id=e.vehicle_id) car_views from enquiries e left join vehicles v on v.id=e.vehicle_id order by e.id desc limit 500").all()).results});
++      if(act==='data')return json({cars:await adminCars(db),enquiries:(await db.prepare("select e.*,v.make||' '||v.model car,(select count(*) from views w where w.vehicle_id=e.vehicle_id) car_views from enquiries e left join vehicles v on v.id=e.vehicle_id order by e.id desc limit 500").all()).results});
+       if(act==='car'){
+-        const vals=FIELDS.map(f=>txt(b[f],f==='description'?3000:300)||null);
+-        if(b.salesdesk_url&&!/^https?:\/\//i.test(b.salesdesk_url))return fail('The SalesDesk link must start with https://');
+-        if(['available','reserved'].includes(b.status)&&!b.last_verified)return fail('Enter the date you checked availability.');
+-        if(b.id)await run(`update vehicles set ${FIELDS.map(f=>f+'=?').join()} where id=?`,...vals,+b.id);
+-        else{
+-          const r=await run(`insert into vehicles(${FIELDS.join()}) values(${FIELDS.map(()=>'?').join()})`,...vals);
+-          await run("update vehicles set stock_no='PPA-'||printf('%04d',id) where id=?",r.meta.last_row_id);
++        const{v,errors}=clean(b);
++        for(const f of['make','model','year','price'])if(v[f]===null)errors.push(f+' is required');
++        v.status||='unavailable';
++        if(['available','reserved'].includes(v.status)&&!(/^\d{4}-\d\d-\d\d$/.test(v.last_verified)&&v.last_verified<=today()))errors.push('enter the date you actually checked availability (not in the future)');
++        if(errors.length)return fail(errors.join('; '));
++        await db.batch(b.id?updateCar(db,+b.id,v):insertCar(db,v));
++      }else if(act==='import'){
++        if(!Array.isArray(b.rows)||!b.rows.length||b.rows.length>500)return fail('The file needs 1 to 500 rows.');
++        const report=classify(b.rows,await adminCars(db));
++        const pick=Array.isArray(b.apply)?b.apply:[];
++        if(pick.length>10)return fail('Apply at most 10 rows per request.');
++        for(const r of report)if(pick.includes(r.row)&&(r.kind==='new'||r.kind==='changed')){
++          try{
++            const done=await db.batch(r.kind==='new'?insertCar(db,r.values):updateCar(db,r.id,r.values));
++            r.id??=done[0].meta.last_row_id;r.kind='applied';
++          }catch(e){console.error(e);r.kind='held';r.reason='the database refused it (duplicate or invalid value)'}
+         }
++        return json(report.map(({values,...r})=>({...r,permission:!!values?.photo_permission_ref})));
+       }else if(act==='photo'){
++        const own=await db.prepare('select photo_permission_ref r from vehicle_private where vehicle_id=?').bind(+b.vehicle_id).first();
++        if(!own?.r)return fail('Record the photo permission reference on this car first.');
+         const bytes=Uint8Array.from(atob(b.data),c=>c.charCodeAt(0));
+         if(bytes.length>900000)return fail('Photo is too large');
+-        await run('insert into photos(vehicle_id,data) values(?,?)',+b.vehicle_id,bytes);
++        const r=await run('insert or ignore into photos(vehicle_id,data,name) values(?,?,?)',+b.vehicle_id,bytes,txt(b.name,150)||null);
++        return json(!!r.meta.changes);
+       }else if(act==='photo_delete')await run('delete from photos where id=?',+b.id);
+       else if(act==='enquiry')await run('update enquiries set status=? where id=?',txt(b.status,20),+b.id);
+       else if(act==='enquiry_delete')await run('delete from enquiries where id=?',+b.id);
+       else return fail('Not found',404);
+       return json(true);
+-    }catch(e){console.error(e);return fail('Something went wrong',500)}
++    }catch(e){
++      if(e.status)return fail(e.message,e.status);
++      if(/UNIQUE/i.test(e.message))return fail('Another car already uses this link, VIN, registration or seller stock number.',409);
++      console.error(e);return fail('Something went wrong',500);
++    }
+   }
+ };
+--- a/common.js
++++ b/common.js
+@@ -1,3 +1,7 @@
++// GitHub Pages has no database. Send its visitors to the Worker, keeping the page, ?id= and ?src=.
++const WORKER='https://pixelpro-auto-desk.acouvex-ai.workers.dev';
++if(location.hostname.endsWith('github.io'))location.replace(WORKER+'/'+(location.pathname.split('/').pop()||'cars.html')+location.search+location.hash);
++const isSalesDesk=u=>{try{const x=new URL(u);return x.protocol==='https:'&&/^(www\.)?salesdesk\.co\.za$/.test(x.hostname)}catch{return false}};
+ const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const R=n=>n==null||n===''?'—':'R '+Number(n).toLocaleString('en-US',{minimumFractionDigits:Number(n)%1?2:0,maximumFractionDigits:2}).replace(/,/g,' ');
+--- a/public.js
++++ b/public.js
+@@ -14,29 +14,32 @@
+ const img=(c,i=0)=>c.images[i]?`<img src="${esc(db.photoUrl(c.images[i]))}" alt="${esc(carName(c))}" loading="lazy">`:'Photo to follow';
+ const avail=c=>c.status==='reserved'?'<span class="tag warn">Reserved</span>':'';
+ const id=q.get('id');
+-if(/car\.html$/.test(location.pathname)||id){
++// Direct phone and WhatsApp stay only where the enquiry belongs to us, not to a SalesDesk link.
++const shown=id?cars.filter(c=>c.stock_no===id):cars;
++if(shown.length&&shown.every(c=>isSalesDesk(c.salesdesk_url)))$('#foot').innerHTML=`<p>${esc(DISCLOSURE)}</p><p><a href="cars-privacy.html">Privacy policy</a></p>`;
++if(/\/car(\.html)?$/.test(location.pathname)||id){
+   const c=cars.find(x=>x.stock_no===id);
+   if(!c){app.innerHTML='<h1>Vehicle not listed</h1><p>It may have been sold or withdrawn. <a href="cars.html">See current cars</a>.</p>';return}
+   document.title=`${carName(c)} – ${R(c.price)} | PixelPro Auto Desk`;
+   $('meta[name=description]').content=`${carName(c)}, ${c.mileage!=null?c.mileage.toLocaleString()+' km, ':''}${c.location||'South Africa'}. Offered through PixelPro Auto Desk, independent vehicle broker.`;
+   const ld=document.createElement('script');ld.type='application/ld+json';ld.textContent=JSON.stringify({'@context':'https://schema.org','@type':'Car',name:carName(c),brand:c.make,model:c.model,vehicleModelDate:String(c.year),offers:{'@type':'Offer',price:c.price,priceCurrency:'ZAR'}});document.head.append(ld);
+   db.rpc('record_view',{p_vehicle:c.id,p_source:source,p_visitor:visitor}).catch(()=>{});
+-  const specs=[['Year',c.year],['Mileage',c.mileage!=null&&c.mileage.toLocaleString()+' km'],['Condition',c.condition],['Transmission',c.transmission],['Fuel',c.fuel_type],['Engine capacity',c.engine_capacity],['Engine type',c.engine_type],['Power',c.power],['Torque',c.torque],['Drivetrain',c.drivetrain],['Body type',c.body_type],['Exterior colour',c.exterior_colour],['Interior colour',c.interior_colour],['Doors',c.doors],['Seats',c.seats],['VAT status',c.vat_status],['Dealer location',c.location],['Stock number',c.stock_no]].filter(x=>x[1]);
++  const specs=[['Year',c.year],['Mileage',c.mileage!=null&&c.mileage.toLocaleString()+' km'],['Condition',c.condition],['Transmission',c.transmission],['Fuel',c.fuel_type],['Engine capacity',c.engine_capacity],['Engine type',c.engine_type],['Power',c.power],['Torque',c.torque],['Drivetrain',c.drivetrain],['Body type',c.body_type],['Colour',c.colour],['Interior colour',c.interior_colour],['Doors',c.doors],['Seats',c.seats],['VAT status',c.vat_status],['Dealer location',c.location],['Stock number',c.stock_no]].filter(x=>x[1]);
+   app.innerHTML=`<div class="detail"><div>${c.images.length?`<img class="main-pic" id="big" src="${esc(db.photoUrl(c.images[0]))}" alt="${esc(carName(c))}"><div class="thumbs">${c.images.map(p=>`<img src="${esc(db.photoUrl(p))}" alt="Photo">`).join('')}</div>`:'<p class="note">Photos to follow.</p>'}
+   <h2>Specifications</h2><div class="scroll"><table>${specs.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>
+   ${c.description?`<h2>Description</h2><p style="white-space:pre-wrap">${esc(c.description)}</p>`:''}</div>
+   <div><h1>${esc(carName(c))}</h1><div class="price">${R(c.price)}</div>${avail(c)}
+   <p class="note">Availability last checked ${esc(c.last_verified)}. It is not guaranteed until the seller confirms it.</p>
+-  <p><a class="btn" href="#enquire">I want this one</a></p>${c.salesdesk_url&&/^https?:/i.test(c.salesdesk_url)?`<p><a href="${esc(c.salesdesk_url)}" target="_blank" rel="noopener">View the SalesDesk source listing</a></p>`:''}
++  ${isSalesDesk(c.salesdesk_url)?`<h2 id="enquire">Your enquiry</h2><p>You finish your enquiry on SalesDesk through our broker link. Check that the form names PixelPro before you send it.</p><p><a class="btn" id="sd" href="${esc(c.salesdesk_url)}" target="_blank" rel="noopener">Enquire on SalesDesk</a></p><p class="mute">${esc(DISCLOSURE)}</p></div></div>`:`<p><a class="btn" href="#enquire">I want this one</a></p>
+   <h2 id="enquire">Your enquiry</h2><form class="form" id="f">
+   <label class="wide">Name<input name="name" required minlength="2" autocomplete="name"></label><label>Mobile number<input name="mobile" required type="tel" autocomplete="tel"></label><label>Email (optional)<input name="email" type="email" autocomplete="email"></label>
+   <label>Contact me by<select name="preferred_contact"><option value="whatsapp">WhatsApp</option><option value="phone">Phone call</option><option value="email">Email</option></select></label><label>Budget in rand (optional)<input name="budget" inputmode="numeric" pattern="[0-9]{1,9}"></label>
+   <label class="check"><input type="checkbox" name="finance">I need finance</label><label class="check"><input type="checkbox" name="trade_in">I have a trade-in</label>
+   <label class="wide">Message<textarea name="message" maxlength="1500"></textarea></label><input class="hp" name="website_hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+   <label class="check wide"><input type="checkbox" name="consent_contact" required><span>I consent to PixelPro Auto Desk contacting me and sharing my details with this vehicle's dealership or seller, as set out in the <a href="cars-privacy.html">privacy policy</a>.</span></label>
+-  <label class="check wide"><input type="checkbox" name="consent_marketing">Send me news about other vehicles (optional)</label><button class="primary wide">Send it</button></form><p class="mute">${esc(DISCLOSURE)}</p></div></div>`;
++  <label class="check wide"><input type="checkbox" name="consent_marketing">Send me news about other vehicles (optional)</label><button class="primary wide">Send it</button></form><p class="mute">${esc(DISCLOSURE)}</p></div></div>`}`;
+   $$('.thumbs img').forEach(t=>t.onclick=()=>$('#big').src=t.src);
+-  $('#f').onsubmit=async e=>{e.preventDefault();const b=$('button',e.target);b.disabled=true;
++  if($('#f'))$('#f').onsubmit=async e=>{e.preventDefault();const b=$('button',e.target);b.disabled=true;
+     const p=Object.fromEntries(new FormData(e.target));for(const k of['finance','trade_in','consent_contact','consent_marketing'])p[k]=String(k in p);
+     try{const ref=await db.rpc('submit_enquiry',{p:{...p,vehicle_id:c.id,source,visitor}});e.target.outerHTML=`<p class="note">Thank you. Your enquiry has been received${ref!=='received'?` (reference ${esc(ref)})`:''}.</p>`}catch(x){b.disabled=false;toast(x.message,true)}};
+   return;
+--- a/admin.js
++++ b/admin.js
+@@ -1,31 +1,38 @@
+ let pw='',data;
+ const app=$('#app'),call=(a,b={})=>api('/api/admin/'+a,b,pw);
+-const F=[['make'],['model'],['variant'],['year','number'],['price','number'],['mileage','number'],['transmission'],['fuel_type'],['body_type'],['location'],['salesdesk_url','url'],['last_verified','date']];
++const F=[['make'],['model'],['variant'],['year','number'],['price','number'],['mileage','number'],['transmission'],['fuel_type'],['body_type'],['condition'],['colour'],['location'],['salesdesk_url','url'],['last_verified','date']];
++const PRIVATE=[['seller_name'],['seller_stock_no'],['registration'],['vin'],['photo_permission_ref']];
++const field=c=>([n,t])=>`<label>${nice(n)}<input name="${n}" type="${t||'text'}" value="${esc(c[n])}" ${['make','model','year','price'].includes(n)?'required':''}></label>`;
+ async function load(){data=await call('data');draw()}
+ function draw(){
+-  app.innerHTML=`<h1>Cars</h1><p><button class="primary" data-edit="0">Add car</button></p><div class="scroll"><table>${data.cars.map(c=>`<tr><td>${esc(c.stock_no)}</td><td>${esc(carName(c))}</td><td>${R(c.price)}</td><td>${esc(c.status)}</td><td>${c.images.length} photos</td><td><button data-edit="${c.id}">Edit</button></td></tr>`).join('')}</table></div>
++  app.innerHTML=`<h1>Cars</h1><p><button class="primary" data-edit="0">Add car</button> <button id="imp">Import CSV</button></p><div id="import"></div><div class="scroll"><table>${data.cars.map(c=>`<tr><td>${esc(c.stock_no)}</td><td>${esc(carName(c))}</td><td>${R(c.price)}</td><td>${esc(c.status)}</td><td>${c.images.length} photos</td><td><button data-edit="${c.id}">Edit</button></td></tr>`).join('')}</table></div>
+   <div id="edit"></div><h1>Enquiries</h1><div class="scroll"><table>${data.enquiries.map(e=>`<tr><td>${esc(e.at.slice(0,10))}</td><td>${esc(e.name)}<br><a href="tel:${esc(e.mobile)}">${esc(e.mobile)}</a><br>${esc(e.email)}</td><td>${esc(e.car)}<br>${esc(e.source)}, ${e.car_views} views</td><td>${esc(e.message)}<br>${e.finance?'Needs finance. ':''}${e.trade_in?'Has trade-in. ':''}${e.budget?'Budget R'+esc(e.budget):''}</td>
+   <td><select data-status="${e.id}">${['new','contacted','referred','sold','lost'].map(s=>`<option ${s===e.status?'selected':''}>${s}</option>`).join('')}</select></td><td><button data-del="${e.id}">Delete</button></td></tr>`).join('')||'<tr><td>No enquiries yet.</td></tr>'}</table></div>`;
+ }
+ function edit(id){
+-  const c=data.cars.find(x=>x.id===id)||{status:'available',last_verified:today()};
+-  $('#edit').innerHTML=`<form class="form" id="car">${F.map(([n,t])=>`<label>${nice(n)}<input name="${n}" type="${t||'text'}" value="${esc(c[n])}" ${['make','model','year','price'].includes(n)?'required':''}></label>`).join('')}
++  const c=data.cars.find(x=>x.id===id)||{status:'unavailable'};
++  $('#edit').innerHTML=`<form class="form" id="car">${F.map(field(c)).join('')}<p class="wide note">Private. Visitors never receive these five fields.</p>${PRIVATE.map(field(c)).join('')}
+   <label>Status<select name="status">${['available','reserved','sold','unavailable'].map(s=>`<option ${s===c.status?'selected':''}>${s}</option>`).join('')}</select></label>
+   <label class="wide">Description<textarea name="description">${esc(c.description)}</textarea></label>
+-  ${c.id?`<label class="wide">Add photos<input type="file" id="files" accept="image/*" multiple></label><div class="wide thumbs">${c.images.map(p=>`<img src="/photo/${p}" alt="Photo" data-photo="${p}" title="Click to delete">`).join('')}</div>`:'<p class="wide">Save first, then add photos.</p>'}
++  ${c.id?`<label class="wide">Add photos<input type="file" id="files" accept="image/*" multiple></label><div class="wide thumbs">${c.images.map(p=>`<img data-src="${p}" alt="Photo" data-photo="${p}" title="Click to delete">`).join('')}</div>`:'<p class="wide">Save first, then add photos.</p>'}
+   <button class="primary wide">Save</button></form>`;
+   $('#car').onsubmit=async e=>{e.preventDefault();await call('car',{...Object.fromEntries(new FormData(e.target)),id:c.id});await load();toast('Saved')};
+   if(c.id)$('#files').onchange=async e=>{
+     for(const f of e.target.files){
+-      const img=await createImageBitmap(f),s=Math.min(1,1280/Math.max(img.width,img.height)),cv=document.createElement('canvas');
+-      cv.width=img.width*s;cv.height=img.height*s;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+-      await call('photo',{vehicle_id:c.id,data:cv.toDataURL('image/jpeg',.75).split(',')[1]});
++      await sendPhoto(c.id,f);
+     }
+     await load();edit(c.id);
+   };
++  $$('#edit img[data-src]').forEach(async i=>{const r=await fetch('/photo/'+i.dataset.src,{headers:{'x-admin':pw}});if(r.ok)i.src=URL.createObjectURL(await r.blob())});
+   $('#edit').scrollIntoView();
+ }
++async function sendPhoto(vehicle_id,f){
++  const img=await createImageBitmap(f),s=Math.min(1,1280/Math.max(img.width,img.height)),cv=document.createElement('canvas');
++  cv.width=img.width*s;cv.height=img.height*s;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
++  return call('photo',{vehicle_id,name:f.name,data:cv.toDataURL('image/jpeg',.75).split(',')[1]});
++}
+ app.onclick=async e=>{
++  if(e.target.id==='imp')return importer();
+   const d=e.target.dataset;
+   if(d.edit!==undefined)edit(+d.edit);
+   if(d.del&&e.target.textContent==='Delete')e.target.textContent='Tap again';
+--- a/admin.html
++++ b/admin.html
+@@ -1,3 +1,3 @@
+ <!doctype html><html lang="en-ZA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin | PixelPro Auto Desk</title><link rel="stylesheet" href="app.css"></head><body>
+ <header><img src="logo.png" alt=""><b>PixelPro Auto Desk</b><div class="right"><a href="cars.html">Showroom</a></div></header><main class="wrap" id="app"></main>
+-<script src="common.js"></script><script src="admin.js"></script></body></html>
++<script src="common.js"></script><script src="import.js"></script><script src="admin.js"></script></body></html>
+--- a/cars-privacy.html
++++ b/cars-privacy.html
+@@ -4,6 +4,7 @@
+ <main class="wrap"><h1>Privacy policy</h1>
+ <p>PixelPro Auto Desk is a product of PixelProTech Solutions (Pty) Ltd, registration 2026/622131/07, Gauteng, South Africa. We are the responsible party under the Protection of Personal Information Act (POPIA).</p>
+ <h2>What we collect</h2><p>Your name, mobile number, email address, the vehicle you asked about, your contact preference, budget, finance and trade-in interest, and your message. We also record which listing you opened and how you reached it, using a random identifier kept in your browser.</p>
++<h2>Vehicles listed through SalesDesk</h2><p>For these, you enquire on SalesDesk's own website, not here. SalesDesk handles that information under its own privacy policy and may record that PixelPro referred you.</p>
+ <h2>Why we collect it</h2><p>To answer your enquiry, refer you to the dealership or seller of the vehicle, keep a record of that referral and of any commission owed to us. We send marketing only if you opted in.</p>
+ <h2>Who receives it</h2><p>The dealership or seller of the vehicle you asked about, and the service providers that host this system. Those providers may store data outside South Africa. We do not sell your information.</p>
+ <h2>How long we keep it</h2><p>Enquiries that do not lead to a sale are deleted within 12 months. Records of completed sales are kept as long as tax and accounting law requires.</p>
+--- a/wrangler.jsonc
++++ b/wrangler.jsonc
+@@ -1,7 +1,8 @@
+ {
+-  "name": "pixelpro-auto-desk",
+-  "main": "src/worker.js",
++  // TEST configuration. It deliberately does not name the production Worker or database.
++  "name": "pixelpro-auto-desk-test",
++  "main": "worker.js",
+   "compatibility_date": "2026-12-01",
+-  "assets": { "directory": "./public" },
+-  "d1_databases": [{ "binding": "DB", "database_name": "pixelpro-desk", "database_id": "PASTE-ID-HERE" }]
++  "assets": { "directory": "." },
++  "d1_databases": [{ "binding": "DB", "database_name": "pixelpro-desk-test", "database_id": "00000000-0000-0000-0000-000000000000" }]
+ }

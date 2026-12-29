@@ -14,29 +14,32 @@ $('#foot').innerHTML=`<p>${esc(DISCLOSURE)}</p><p>Contact: <a href="tel:${esc(co
 const img=(c,i=0)=>c.images[i]?`<img src="${esc(db.photoUrl(c.images[i]))}" alt="${esc(carName(c))}" loading="lazy">`:'Photo to follow';
 const avail=c=>c.status==='reserved'?'<span class="tag warn">Reserved</span>':'';
 const id=q.get('id');
-if(/car\.html$/.test(location.pathname)||id){
+// Direct phone and WhatsApp stay only where the enquiry belongs to us, not to a SalesDesk link.
+const shown=id?cars.filter(c=>c.stock_no===id):cars;
+if(shown.length&&shown.every(c=>isSalesDesk(c.salesdesk_url)))$('#foot').innerHTML=`<p>${esc(DISCLOSURE)}</p><p><a href="cars-privacy.html">Privacy policy</a></p>`;
+if(/\/car(\.html)?$/.test(location.pathname)||id){
   const c=cars.find(x=>x.stock_no===id);
   if(!c){app.innerHTML='<h1>Vehicle not listed</h1><p>It may have been sold or withdrawn. <a href="cars.html">See current cars</a>.</p>';return}
   document.title=`${carName(c)} – ${R(c.price)} | PixelPro Auto Desk`;
   $('meta[name=description]').content=`${carName(c)}, ${c.mileage!=null?c.mileage.toLocaleString()+' km, ':''}${c.location||'South Africa'}. Offered through PixelPro Auto Desk, independent vehicle broker.`;
   const ld=document.createElement('script');ld.type='application/ld+json';ld.textContent=JSON.stringify({'@context':'https://schema.org','@type':'Car',name:carName(c),brand:c.make,model:c.model,vehicleModelDate:String(c.year),offers:{'@type':'Offer',price:c.price,priceCurrency:'ZAR'}});document.head.append(ld);
   db.rpc('record_view',{p_vehicle:c.id,p_source:source,p_visitor:visitor}).catch(()=>{});
-  const specs=[['Year',c.year],['Mileage',c.mileage!=null&&c.mileage.toLocaleString()+' km'],['Condition',c.condition],['Transmission',c.transmission],['Fuel',c.fuel_type],['Engine capacity',c.engine_capacity],['Engine type',c.engine_type],['Power',c.power],['Torque',c.torque],['Drivetrain',c.drivetrain],['Body type',c.body_type],['Exterior colour',c.exterior_colour],['Interior colour',c.interior_colour],['Doors',c.doors],['Seats',c.seats],['VAT status',c.vat_status],['Dealer location',c.location],['Stock number',c.stock_no]].filter(x=>x[1]);
+  const specs=[['Year',c.year],['Mileage',c.mileage!=null&&c.mileage.toLocaleString()+' km'],['Condition',c.condition],['Transmission',c.transmission],['Fuel',c.fuel_type],['Engine capacity',c.engine_capacity],['Engine type',c.engine_type],['Power',c.power],['Torque',c.torque],['Drivetrain',c.drivetrain],['Body type',c.body_type],['Colour',c.colour],['Interior colour',c.interior_colour],['Doors',c.doors],['Seats',c.seats],['VAT status',c.vat_status],['Dealer location',c.location],['Stock number',c.stock_no]].filter(x=>x[1]);
   app.innerHTML=`<div class="detail"><div>${c.images.length?`<img class="main-pic" id="big" src="${esc(db.photoUrl(c.images[0]))}" alt="${esc(carName(c))}"><div class="thumbs">${c.images.map(p=>`<img src="${esc(db.photoUrl(p))}" alt="Photo">`).join('')}</div>`:'<p class="note">Photos to follow.</p>'}
   <h2>Specifications</h2><div class="scroll"><table>${specs.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>
   ${c.description?`<h2>Description</h2><p style="white-space:pre-wrap">${esc(c.description)}</p>`:''}</div>
   <div><h1>${esc(carName(c))}</h1><div class="price">${R(c.price)}</div>${avail(c)}
   <p class="note">Availability last checked ${esc(c.last_verified)}. It is not guaranteed until the seller confirms it.</p>
-  <p><a class="btn" href="#enquire">I want this one</a></p>${c.salesdesk_url&&/^https?:/i.test(c.salesdesk_url)?`<p><a href="${esc(c.salesdesk_url)}" target="_blank" rel="noopener">View the SalesDesk source listing</a></p>`:''}
+  ${isSalesDesk(c.salesdesk_url)?`<h2 id="enquire">Your enquiry</h2><p>You finish your enquiry on SalesDesk through our broker link. Check that the form names PixelPro before you send it.</p><p><a class="btn" id="sd" href="${esc(c.salesdesk_url)}" target="_blank" rel="noopener">Enquire on SalesDesk</a></p><p class="mute">${esc(DISCLOSURE)}</p></div></div>`:`<p><a class="btn" href="#enquire">I want this one</a></p>
   <h2 id="enquire">Your enquiry</h2><form class="form" id="f">
   <label class="wide">Name<input name="name" required minlength="2" autocomplete="name"></label><label>Mobile number<input name="mobile" required type="tel" autocomplete="tel"></label><label>Email (optional)<input name="email" type="email" autocomplete="email"></label>
   <label>Contact me by<select name="preferred_contact"><option value="whatsapp">WhatsApp</option><option value="phone">Phone call</option><option value="email">Email</option></select></label><label>Budget in rand (optional)<input name="budget" inputmode="numeric" pattern="[0-9]{1,9}"></label>
   <label class="check"><input type="checkbox" name="finance">I need finance</label><label class="check"><input type="checkbox" name="trade_in">I have a trade-in</label>
   <label class="wide">Message<textarea name="message" maxlength="1500"></textarea></label><input class="hp" name="website_hp" tabindex="-1" autocomplete="off" aria-hidden="true">
   <label class="check wide"><input type="checkbox" name="consent_contact" required><span>I consent to PixelPro Auto Desk contacting me and sharing my details with this vehicle's dealership or seller, as set out in the <a href="cars-privacy.html">privacy policy</a>.</span></label>
-  <label class="check wide"><input type="checkbox" name="consent_marketing">Send me news about other vehicles (optional)</label><button class="primary wide">Send it</button></form><p class="mute">${esc(DISCLOSURE)}</p></div></div>`;
+  <label class="check wide"><input type="checkbox" name="consent_marketing">Send me news about other vehicles (optional)</label><button class="primary wide">Send it</button></form><p class="mute">${esc(DISCLOSURE)}</p></div></div>`}`;
   $$('.thumbs img').forEach(t=>t.onclick=()=>$('#big').src=t.src);
-  $('#f').onsubmit=async e=>{e.preventDefault();const b=$('button',e.target);b.disabled=true;
+  if($('#f'))$('#f').onsubmit=async e=>{e.preventDefault();const b=$('button',e.target);b.disabled=true;
     const p=Object.fromEntries(new FormData(e.target));for(const k of['finance','trade_in','consent_contact','consent_marketing'])p[k]=String(k in p);
     try{const ref=await db.rpc('submit_enquiry',{p:{...p,vehicle_id:c.id,source,visitor}});e.target.outerHTML=`<p class="note">Thank you. Your enquiry has been received${ref!=='received'?` (reference ${esc(ref)})`:''}.</p>`}catch(x){b.disabled=false;toast(x.message,true)}};
   return;
